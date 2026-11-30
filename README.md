@@ -17,8 +17,8 @@ guessing which pane held which work.
 | **Park** | Exits the agent (`/exit`, or `/quit` for Codex). The pane stays as a plain shell in the same folder |
 | **Agents** | Claude Code, Codex and OpenCode |
 | **Unpark** | Runs `claude --resume <id>` (`codex resume <id>`, `opencode --session <id>`) in that same pane |
-| **Where** | A herdr popup panel, herdr actions with toasts, a CLI, and a skill for your agent |
-| **Runs on** | macOS and Linux, herdr 0.9.3+ |
+| **Where** | A herdr popup panel, herdr actions with toasts, a CLI, and a skill for your agent. Also works in the [Herdr app](#herdr-app) |
+| **Runs on** | macOS and Linux, herdr 0.9.3+, or the Herdr app (herdr-core 0.1.22+) |
 
 ---
 
@@ -32,6 +32,7 @@ guessing which pane held which work.
 - [herdr actions](#herdr-actions)
 - [CLI reference](#cli-reference)
 - [Codex and OpenCode](#codex-and-opencode)
+- [Herdr app](#herdr-app)
 - [Agent skill](#agent-skill)
 - [Configure](#configure)
 - [Themes](#themes)
@@ -306,6 +307,36 @@ and `P` doesn't pick them up. Park them with `p`, `T` or the CLI.
 
 ---
 
+## Herdr app
+
+avocado-park also works in the [Herdr desktop app](https://github.com/herdrdev/herdr-app), whose
+terminals run in herdr-core (`hc`). Run `avocado-park` from a terminal in the app and it lists and
+parks the app's sessions; run it from a herdr TUI pane and it uses the TUI. Outside both, it uses the
+TUI when its server runs, else herdr-core. `AVOCADO_PARK_BACKEND=herdr` or `hc` picks one.
+
+The app doesn't load herdr plugins, so there are no actions or hook there: use the CLI, or open the
+panel in a pane (`avocado-park panel`), for example from a key in the app's `keys.json` or a mod.
+
+What differs in the app:
+
+- **Panes are terminals:** a pane id is the terminal's address, such as `t7`, and the workspace and
+  tab are the app's space and tab. Agents that run outside the app's tabs (workers another agent
+  started) are left out.
+- **Agents report themselves:** herdr-core knows an agent from what it reports (Claude Code does),
+  or from its program's name, then shows it as `unknown`.
+- **Session ids:** Claude Code's come from its session file, as in the TUI. herdr-core has no
+  session id for Codex or OpenCode, so those are listed but can't be parked there.
+- **Typing waits a moment:** herdr-core types only after about three seconds without input, so a
+  park or resume takes a few seconds longer.
+- **Unpark into a new tab** goes through the app window when it is open. When it isn't, herdr-core
+  starts the tab's shell, and the app shows it once it opens.
+- **No toasts:** the app has no command for one, so results print where you ran the command.
+
+Parked sessions are kept in the same file for both, by name: a session parked in the TUI can be
+resumed from the app, in a new tab of the space with the same name as its workspace.
+
+---
+
 ## Agent skill
 
 [`skills/avocado-park/SKILL.md`](skills/avocado-park/SKILL.md) teaches your coding agent to use the CLI,
@@ -385,7 +416,8 @@ Parked sessions live in `~/.local/state/avocado-park/parked.json` (or `$XDG_STAT
 created readable only by you (`0600` file, `0700` folder). It holds session names, folders, pane ids
 and session ids. Don't commit or share it.
 
-avocado-park makes no network calls. It only talks to herdr's local socket. To pick a theme it
+avocado-park makes no network calls. It only talks to herdr's local socket, or in the Herdr app to
+the `hc` and `herdr-app` commands. To pick a theme it
 reads, never writes, `~/.config/avocado-trope/theme` and herdr's `config.toml`.
 
 ---
@@ -400,6 +432,7 @@ reads, never writes, `~/.config/avocado-trope/theme` and herdr's `config.toml`.
 | Listed as parked (pending) | The agent didn't exit within 20 s. Check the pane, then park it again |
 | "pane … is running vim" on unpark | Quit that program so the pane is back at the shell prompt, then unpark again |
 | Unpark opened a new tab | The original pane was closed (or, after a herdr restart, its id now belongs to another workspace) |
+| A session is missing in the Herdr app | Its agent must report its state to herdr-core (Claude Code does), and it must run in one of the app's tabs |
 | A tab stays open after closing its session | Another plugin's pane, such as a sidebar, is still in it. Close the tab in herdr |
 
 ---

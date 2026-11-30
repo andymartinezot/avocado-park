@@ -1,7 +1,7 @@
-// Command fakeagent stands in for an agent in the end-to-end test. Built under
+// Command fakeagent stands in for an agent in the end-to-end tests. Built under
 // the agent's name, it does what avocado-park relies on: it writes a session
-// file, tells herdr its session id and state, resumes the session it is given
-// and quits on /exit.
+// file, tells herdr its session id (or herdr-core its state), resumes the
+// session it is given and quits on /exit.
 package main
 
 import (
@@ -41,13 +41,21 @@ func main() {
 	// the pane goes back to a plain shell as soon as this exits. Reporting
 	// state with report-agent instead takes over the lifecycle, and herdr can
 	// keep showing the agent after it has gone.
-	report := exec.Command("herdr", "pane", "report-agent-session", os.Getenv("HERDR_PANE_ID"),
-		"--source", "e2e", "--agent", "claude", "--agent-session-id", id)
-	if out, err := report.CombinedOutput(); err != nil {
-		fmt.Fprintf(logf, "report-agent-session: %v: %s\n", err, out)
+	if pane := os.Getenv("HERDR_PANE_ID"); pane != "" {
+		report := exec.Command("herdr", "pane", "report-agent-session", pane,
+			"--source", "e2e", "--agent", "claude", "--agent-session-id", id)
+		if out, err := report.CombinedOutput(); err != nil {
+			fmt.Fprintf(logf, "report-agent-session: %v: %s\n", err, out)
+		}
 	}
 
 	fmt.Println("e2e agent ready")
+	// In herdr-core (the Herdr app), an agent is a program that reports its
+	// state with OSC 7501, as Claude Code does. The core clears it once the
+	// shell is back in front.
+	if os.Getenv("HC_TERMINAL_ID") != "" {
+		fmt.Print("\x1b]7501;state=idle:app=claude-code\x1b\\")
+	}
 	in := bufio.NewScanner(os.Stdin)
 	for in.Scan() {
 		if strings.TrimSpace(in.Text()) == "/exit" {

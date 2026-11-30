@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/andymartinezot/avocado-park/internal/config"
-	"github.com/andymartinezot/avocado-park/internal/herdr"
 	"github.com/andymartinezot/avocado-park/internal/park"
 	"github.com/andymartinezot/avocado-park/internal/sessions"
 	"github.com/andymartinezot/avocado-park/internal/state"
@@ -21,7 +20,7 @@ import (
 
 var version = "dev"
 
-const usage = `avocado-park: park and resume Claude Code, Codex and OpenCode sessions without closing their herdr panes
+const usage = `avocado-park: park and resume Claude Code, Codex and OpenCode sessions without closing their panes
 
 Usage:
   avocado-park list [--json]              list live and parked sessions
@@ -35,10 +34,13 @@ Usage:
   avocado-park panel                      interactive list (what the herdr popup runs)
   avocado-park version
 
-TARGET is a pane id (w3:p14), a session name, or a session id (8+ chars).
-Inside herdr it defaults to the focused pane, except for close, which always
-needs one. Add --dry-run to park, unpark or close to print what would happen
-without changing anything.
+TARGET is a pane id (w3:p14, or t7 in the Herdr app), a session name, or a
+session id (8+ chars). Inside herdr it defaults to the focused pane, except
+for close, which always needs one. Add --dry-run to park, unpark or close to
+print what would happen without changing anything.
+
+It works with the herdr TUI and with the Herdr app (herdr-core), picking the
+one it runs in. AVOCADO_PARK_BACKEND=herdr or hc chooses one.
 `
 
 func main() {
@@ -67,10 +69,11 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("config %s: %w", config.Path(), err)
 	}
-	client, err := herdr.New()
+	client, be, err := connect(cfg.ClaudeDir)
 	if err != nil {
 		return err
 	}
+	focusedPane := func() string { return focusedPaneOf(be) }
 	p := park.New(client, state.Store{Path: state.DefaultPath()}, cfg.ClaudeDir)
 	notify := os.Getenv("HERDR_PLUGIN_ACTION_ID") != "" // headless plugin action: report via toast
 
@@ -153,7 +156,7 @@ func run(args []string) error {
 			// terminal, never park the session running this command.
 			self := ""
 			if !notify {
-				self = os.Getenv("HERDR_PANE_ID")
+				self = selfPane(be)
 			}
 			ready, busy := park.InTab(rows, t, self)
 			return parkBatch(client, p, ready, busy, "No idle session in this tab.", *dry, notify)
@@ -199,7 +202,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		if row.PaneID == os.Getenv("HERDR_PANE_ID") {
+		if self := selfPane(be); self != "" && row.PaneID == self {
 			return fmt.Errorf("%s runs in this pane; close it from another pane", row.Name)
 		}
 		if err := park.CanClose(row); err != nil {
@@ -262,7 +265,10 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 // focusedPane is the pane the user was in when invoking avocado-park: the
 // plugin context's focused pane (inside a plugin pane, HERDR_PANE_ID is the
 // plugin's own pane), else the calling pane.
-func focusedPane() string {
+func focusedPaneOf(be string) string {
+	if be == backendHC {
+		return os.Getenv("HC_TERMINAL_ID")
+	}
 	var ctx struct {
 		FocusedPaneID string `json:"focused_pane_id"`
 	}
@@ -273,7 +279,7 @@ func focusedPane() string {
 }
 
 // tabOf returns the tab of target: a session (see park.Find) or any pane.
-func tabOf(c *herdr.Client, rows []sessions.Row, target string) (string, error) {
+func tabOf(c backend, rows []sessions.Row, target string) (string, error) {
 	if target == "" {
 		return "", fmt.Errorf("no pane given; pass a pane id or a session name")
 	}
@@ -289,7 +295,7 @@ func tabOf(c *herdr.Client, rows []sessions.Row, target string) (string, error) 
 
 // parkBatch parks batch, reporting busy sessions that were left running.
 // With dry it only prints what it would do.
-func parkBatch(c *herdr.Client, p *park.Parker, batch, busy []sessions.Row, none string, dry, notify bool) error {
+func parkBatch(c backend, p *park.Parker, batch, busy []sessions.Row, none string, dry, notify bool) error {
 	var left string
 	if len(busy) > 0 {
 		s := make([]string, len(busy))
@@ -324,7 +330,7 @@ func parkBatch(c *herdr.Client, p *park.Parker, batch, busy []sessions.Row, none
 }
 
 // unparkBatch resumes batch. With dry it only prints what it would do.
-func unparkBatch(c *herdr.Client, p *park.Parker, batch []sessions.Row, none string, dry, notify bool) error {
+func unparkBatch(c backend, p *park.Parker, batch []sessions.Row, none string, dry, notify bool) error {
 	if dry {
 		for _, r := range batch {
 			fmt.Println("would resume", describe(r, p.Now()))
@@ -373,7 +379,7 @@ func describeClose(r sessions.Row) string {
 	return fmt.Sprintf("%s (%s, %s) and pane %s", name, r.Kind, r.Status, r.PaneID)
 }
 
-func report(c *herdr.Client, notify bool, title, body string, err error) {
+func report(c backend, notify bool, title, body string, err error) {
 	if err != nil {
 		title, body = "avocado-park", err.Error()
 	} else {

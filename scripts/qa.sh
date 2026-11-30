@@ -2,8 +2,8 @@
 # Everything that must pass before code reaches main. The pre-push hook runs
 # this on the commits being pushed; run it by hand any time.
 #
-# The end-to-end step uses a private herdr with its own home directory, never
-# the one you work in. The last step proves that: your real config and parked
+# The end-to-end step uses a private herdr, and a private herdr-core when hc is
+# installed, each with its own home directory, never the ones you work in. The last step proves that: your real config and parked
 # sessions must be exactly as they were.
 set -u
 
@@ -55,11 +55,12 @@ command -v herdr >/dev/null 2>&1 || {
 }
 
 before=$(fingerprint)
-echo "qa: $(herdr --version 2>/dev/null | head -n 1), $(go version | cut -d' ' -f3)"
+hc_version=$(hc --version 2>/dev/null || "$HOME/.local/bin/hc" --version 2>/dev/null || echo "no hc: herdr-core e2e skipped")
+echo "qa: $(herdr --version 2>/dev/null | head -n 1), $hc_version, $(go version | cut -d' ' -f3)"
 step "format" formatted
 step "go.mod is tidy" go mod tidy -diff
 step "vet" go vet -tags e2e ./...
 step "unit tests (race)" go test -race -count=1 ./...
-step "end to end, private herdr" go test -tags e2e -count=1 ./e2e
+step "end to end, private servers" go test -tags e2e -count=1 ./e2e
 step "real config untouched" real_files_unchanged
 echo "qa: all passed"

@@ -1,12 +1,13 @@
 ---
 name: avocado-park
-description: Park and resume Claude Code, Codex and OpenCode sessions running in herdr panes with the avocado-park CLI. Use when the user asks to park, hibernate or pause idle sessions, free memory used by agent panes, park a tab, resume or unpark a parked session or tab, or see which sessions are parked.
+description: Park and resume Claude Code, Codex and OpenCode sessions running in herdr panes or the Herdr app with the avocado-park CLI. Use when the user asks to park, hibernate or pause idle sessions, free memory used by agent panes, park a tab, resume or unpark a parked session or tab, or see which sessions are parked.
 ---
 
 # avocado-park
 
 Parking exits an agent session but keeps its herdr pane and remembers the session id; unparking
-resumes the same conversation in that pane. The `avocado-park` CLI does both. It needs herdr running.
+resumes the same conversation in that pane. The `avocado-park` CLI does both. It needs herdr running,
+or the Herdr app (herdr-core): it works with the one it runs in.
 
 Find the binary: `avocado-park` if it is on `PATH`, otherwise
 `"$(herdr plugin list --json | jq -r '.result.plugins[] | select(.plugin_id == "andymartinezot.avocado-park") | .plugin_root')/bin/avocado-park"`.
@@ -25,7 +26,7 @@ avocado-park unpark --all                # resume every parked session
 avocado-park close TARGET                # exit the agent, close its pane, forget the session
 ```
 
-`TARGET` is a pane id (`w3:p14`), a session name, or a session id (8+ characters). Add `--dry-run`
+`TARGET` is a pane id (`w3:p14`, or a terminal address such as `t7` in the Herdr app), a session name, or a session id (8+ characters). Add `--dry-run`
 to any `park`, `unpark` or `close` command to print what it would do without changing anything.
 
 ## How to work
@@ -38,8 +39,8 @@ to any `park`, `unpark` or `close` command to print what it would do without cha
 
 ## Rules
 
-- **Never park your own session.** From inside herdr, `HERDR_PANE_ID` is your pane: leave it out
-  of every target. `park --tab` already skips it.
+- **Never park your own session.** From inside herdr, `HERDR_PANE_ID` is your pane; in the Herdr
+  app, `HC_TERMINAL_ID` is. Leave it out of every target. `park --tab` already skips it.
 - **Only close a session the user named.** `close` can't be undone from here: never close sessions
   in bulk or on your own judgment, and dry-run it first. To free memory, park instead.
 - **Never use `--force`** unless the user explicitly confirms that session can be interrupted. It

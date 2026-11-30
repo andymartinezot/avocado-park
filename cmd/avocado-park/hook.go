@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/andymartinezot/avocado-park/internal/config"
-	"github.com/andymartinezot/avocado-park/internal/herdr"
 	"github.com/andymartinezot/avocado-park/internal/park"
 	"github.com/andymartinezot/avocado-park/internal/state"
 )
@@ -22,10 +21,10 @@ const autoParkEvery = time.Hour
 // runHook handles a herdr event hook. It runs on every pane focus, so the
 // common case (nothing parked there, auto-park off or recently done) reads
 // two small files and exits.
-func runHook(cfg config.Config, c *herdr.Client, p *park.Parker) error {
+func runHook(cfg config.Config, c backend, p *park.Parker) error {
 	pane := eventPane(os.Getenv("HERDR_PLUGIN_EVENT_JSON"))
 	if pane == "" {
-		pane = focusedPane()
+		pane = focusedPaneOf(backendHerdr) // hooks come from the herdr TUI
 	}
 	// The manifest says pane.focused; herdr's event stream spells it pane_focused.
 	if ev := os.Getenv("HERDR_PLUGIN_EVENT"); (ev == "pane.focused" || ev == "pane_focused") && pane != "" {
@@ -66,7 +65,7 @@ func eventPane(raw string) string {
 
 // remindParked shows a toast when the focused pane holds a parked session,
 // so a plain shell there isn't mistaken for a finished one.
-func remindParked(c *herdr.Client, store state.Store, pane string) {
+func remindParked(c backend, store state.Store, pane string) {
 	entries, err := store.Load()
 	if err != nil {
 		return
@@ -86,7 +85,7 @@ func remindParked(c *herdr.Client, store state.Store, pane string) {
 
 // autoPark parks sessions idle for days or more, except the one in pane, at
 // most once per autoParkEvery. A lock keeps two hooks from running it at once.
-func autoPark(c *herdr.Client, p *park.Parker, days int, pane string) error {
+func autoPark(c backend, p *park.Parker, days int, pane string) error {
 	dir := filepath.Dir(p.Store.Path)
 	if err := p.Store.EnsureDir(); err != nil {
 		return err
